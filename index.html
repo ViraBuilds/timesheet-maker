@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Timesheet Maker - a free, private weekly timesheet that runs entirely in your browser. No signup, no uploads, no tracking. Built for solo freelancers and small teams.">
+  <title>Timesheet Maker - free weekly timesheet in your browser</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M9 11h14M16 7v4M9 17h8M9 22h11' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script>
+    /* Apply saved theme before first paint to avoid a flash of the wrong theme. */
+    (function () {
+      var t = 'light';
+      try {
+        var s = JSON.parse(localStorage.getItem('timesheet-maker:data') || 'null');
+        if (s && (s.theme === 'dark' || s.theme === 'light')) t = s.theme;
+        else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+      } catch (e) { /* keep light */ }
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="app-root" class="screen-only">
+    <header class="app-header">
+      <div class="wrap header-inner">
+        <div class="brand">
+          <h1>Timesheet Maker</h1>
+          <p class="tagline">Free weekly timesheet for freelancers and small teams &mdash; everything stays in your browser.</p>
+        </div>
+        <div class="header-actions">
+          <span id="save-status" role="status" aria-live="polite"></span>
+          <button type="button" class="btn" id="theme-toggle" data-action="theme" aria-label="Switch between dark and light mode">Dark mode</button>
+          <button type="button" class="btn" data-action="print" aria-label="Print this week">Print</button>
+        </div>
+      </div>
+    </header>
+
+    <nav class="week-nav wrap" aria-label="Week navigation">
+      <button type="button" class="btn" data-action="prev-week" aria-label="Go to previous week">&larr; Previous</button>
+      <div class="week-center">
+        <label class="visually-hidden" for="week-picker">Jump to week: pick any date</label>
+        <input type="date" id="week-picker">
+        <strong id="week-label" aria-live="polite"></strong>
+        <button type="button" class="btn" data-action="this-week">This week</button>
+      </div>
+      <button type="button" class="btn" data-action="next-week" aria-label="Go to next week">Next &rarr;</button>
+    </nav>
+
+    <main id="main" class="wrap">
+      <div id="banner" class="banner" hidden></div>
+
+      <div class="layout">
+        <div class="col-days">
+          <div id="empty-state" class="panel empty-state" hidden></div>
+          <div id="days"></div>
+        </div>
+
+        <aside class="col-side" aria-label="Summary, settings and exports">
+          <section class="panel" aria-labelledby="summary-title">
+            <h2 id="summary-title">Week summary</h2>
+            <div id="summary"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="settings-title">
+            <h2 id="settings-title">Settings &amp; rules</h2>
+            <div class="field">
+              <label for="currency">Currency</label>
+              <select id="currency">
+                <option value="USD">USD &mdash; US dollar ($)</option>
+                <option value="EUR">EUR &mdash; Euro (&euro;)</option>
+                <option value="GBP">GBP &mdash; British pound (&pound;)</option>
+                <option value="CAD">CAD &mdash; Canadian dollar (CA$)</option>
+                <option value="AUD">AUD &mdash; Australian dollar (A$)</option>
+                <option value="INR">INR &mdash; Indian rupee (&#8377;)</option>
+              </select>
+            </div>
+            <fieldset id="ot-fieldset">
+              <legend>Overtime rules</legend>
+              <label class="check"><input type="checkbox" id="ot-enabled"> Track overtime</label>
+              <div id="ot-opts">
+                <label class="check"><input type="checkbox" id="ot-daily-enabled"> Daily &mdash; hours over
+                  <input type="number" id="ot-daily-threshold" class="num-sm" min="0" max="24" step="0.25" inputmode="decimal" aria-label="Daily overtime threshold in hours"> h/day</label>
+                <label class="check"><input type="checkbox" id="ot-weekly-enabled"> Weekly &mdash; hours over
+                  <input type="number" id="ot-weekly-threshold" class="num-sm" min="0" max="168" step="0.25" inputmode="decimal" aria-label="Weekly overtime threshold in hours"> h/week</label>
+                <label class="inline">Overtime multiplier
+                  <input type="number" id="ot-multiplier" class="num-sm" min="1" max="10" step="0.05" inputmode="decimal" aria-label="Overtime multiplier"> &times; rate</label>
+              </div>
+              <p class="hint">Hours above the daily threshold are counted as overtime first; the hours left after that are compared with the weekly threshold, so no hour is counted twice. The premium is paid on billable overtime hours only. Overtime rules vary &mdash; check your contract or local rules.</p>
+            </fieldset>
+          </section>
+
+          <section class="panel" aria-labelledby="exports-title">
+            <h2 id="exports-title">Export &amp; backup</h2>
+            <div class="btn-grid">
+              <button type="button" class="btn" data-action="export-csv">Download week CSV</button>
+              <button type="button" class="btn" data-action="open-invoice">Invoice line items&hellip;</button>
+              <button type="button" class="btn" data-action="export-json">Export JSON backup</button>
+              <button type="button" class="btn" data-action="import-json">Import JSON backup</button>
+            </div>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+            <p class="hint">Exports are generated in your browser &mdash; nothing is uploaded anywhere.</p>
+          </section>
+
+          <section class="panel" aria-labelledby="projects-title">
+            <h2 id="projects-title">Projects &amp; clients</h2>
+            <div id="projects"></div>
+            <button type="button" class="btn" data-action="add-project">+ Add project</button>
+            <p class="hint">Each project belongs to one client and has one hourly rate. Entries pick a project and inherit its client and rate.</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="app-footer">
+      <div class="wrap">
+        <h2 class="visually-hidden">About and honest limits</h2>
+        <p><strong>Honest limits:</strong> this is a single-browser tool. Data lives in this browser's local storage only &mdash; no sync, no team features, no servers, no background timers (log hours manually). It is not payroll, tax, accounting or legal advice; overtime rules differ by contract and country, so check yours before relying on these numbers.</p>
+        <p class="foot-links">
+          <a href="https://github.com/ViraBuilds/timesheet-maker" target="_blank" rel="noopener">GitHub repo</a> &middot;
+          <a href="https://virabuilds.github.io/timesheet-maker/" target="_blank" rel="noopener">Live demo</a> &middot;
+          MIT licensed &middot;
+          <button type="button" class="linklike" data-action="reset-all">Reset all data</button>
+        </p>
+      </div>
+    </footer>
+  </div>
+
+  <div id="print-area" class="print-only"></div>
+
+  <dialog id="invoice-dialog" aria-labelledby="invoice-title">
+    <div class="dialog-head">
+      <h2 id="invoice-title">Invoice line items</h2>
+      <button type="button" class="btn" data-action="close-invoice" aria-label="Close dialog">Close</button>
+    </div>
+    <p class="hint" id="invoice-range"></p>
+    <div id="invoice-table-host"></div>
+    <p class="hint">Grouped by project (each project has one client and one rate). If overtime applies, the last line is the <strong>premium only</strong> &mdash; the extra above the normal rate &mdash; because regular hours are already listed at their base rate. Amounts are plain numbers in your selected currency; set the currency in your invoice tool.</p>
+    <div class="row">
+      <button type="button" class="btn btn-primary" data-action="copy-tsv">Copy tab-separated rows (paste into invoice tool)</button>
+      <button type="button" class="btn" data-action="copy-plain">Copy as plain text</button>
+      <button type="button" class="btn" data-action="download-items-csv">Download CSV</button>
+    </div>
+    <label class="field-label" for="invoice-tsv">Tab-separated rows (Description, Qty, Unit price, Amount) &mdash; edit here if needed, then copy:</label>
+    <textarea id="invoice-tsv" readonly rows="7" spellcheck="false"></textarea>
+    <p class="hint">Tip: open <a href="https://virabuilds.github.io/invoice-generator/" target="_blank" rel="noopener">invoice-generator</a>, then paste these rows into its items table (columns: Description, Qty, Unit price, Amount). If your tool takes raw rows only, skip the first header line.</p>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
